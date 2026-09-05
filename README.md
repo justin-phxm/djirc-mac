@@ -111,7 +111,12 @@ grants per developer account. The honest options:
 | **DriverKit system extension** | Yes, system wide | Restricted entitlement. Contributors cannot sign their own build, they run a signed release. This is what Karabiner does. |
 | **CoreHID `HIDVirtualDevice`** (macOS 15+) | Yes | Same entitlement, nicer API |
 | **Hardware bridge** (RP2040, ESP32-S3, Pi gadget mode) | Yes, on every OS | About 20 euro of parts, and a cable in the middle |
-| Plain unsigned app | **No** | There is no such path on current macOS |
+| Plain unsigned app, even as root | **No** | Measured, not assumed. See [experiments/virtual-hid](experiments/virtual-hid/) |
+
+That last row was tested rather than assumed: every `IOHIDUserDevice` creation
+entry point returns NULL, as a normal user and as root, with a minimal and with
+a fully populated property dictionary, and the system log says nothing at all.
+The API is still there. The authorisation is what fails.
 
 If you know a fourth option, open an issue. That would be the single most
 useful contribution this project could receive.
