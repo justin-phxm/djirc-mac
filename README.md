@@ -1,104 +1,156 @@
 # djirc-mac
 
-Use a **DJI RC-N1 / RC-N2 / RC-N3** remote controller on **macOS**.
+**Use your DJI remote controller as a joystick on macOS.**
 
-Windows has vJoy, Linux has uinput, macOS has had nothing. This repository is
-the missing macOS half, built one measured step at a time.
+The controller that came with your drone has two precision gimbals, a scroll
+wheel and a handful of buttons. On Windows people have been flying simulators
+with it for years through vJoy. On Linux, through uinput. On macOS, nothing.
+This project is the missing macOS half.
 
-**Status: the reading half works and is verified. The virtual joystick half is
-not written yet.** See [Where this stands](#where-this-stands) before you get
-your hopes up.
+The goal is plain: **your DJI controller should work with anything that takes a
+gamepad.** FPV simulators, flight sims, emulators, ordinary games. Not one
+blessed app, everything.
 
-## What already works
+> **Status.** Reading the controller works today, is verified against real
+> hardware, and needs no driver at all. The virtual joystick that makes games
+> see it is the current work. Read [The hard half](#the-hard-half) before you
+> plan around this.
+
+## Try it now
 
 ```bash
-cd python
+git clone https://github.com/andreapianidev/djirc-mac
+cd djirc-mac/python
 python3 -m venv venv && venv/bin/pip install -r requirements.txt
 venv/bin/python -m djirc monitor
 ```
 
-Turn the controller on, plug it into a USB-C port, approve the macOS accessory
-prompt, and you get live stick positions:
+Power the controller on, connect it to a USB-C port, approve the macOS
+accessory prompt, and the sticks are live:
 
 ```
 SX  H ....|....#........ +0.42   SX  V .....#....|....... -0.51   ...   231 Hz
 ```
 
-No driver to install, no kext, no SIP changes, nothing signed. macOS binds the
-controller's standard CDC ACM interfaces with Apple's own driver.
+No kext. No system extension. No disabling SIP. No signed binary from a
+stranger. macOS binds the controller with Apple's own CDC driver, and the rest
+is 300 lines of Python.
 
-`python -m djirc probe` prints one reading and the measured rate,
-`python -m djirc record -s 30` writes a CSV.
+Other commands: `probe` prints one reading plus the measured rate, and
+`record -s 30 -o run.csv` dumps a session to CSV.
+
+## Hardware
+
+| | |
+| --- | --- |
+| Verified | **DJI RC-N3**, the controller bundled with the **DJI Neo** Fly More Combo |
+| Expected to work | RC-N1 and RC-N2, same protocol family, verification pending |
+| Tested on | macOS 26, Apple Silicon |
+
+The drone itself is not involved. The controller talks over USB on its own,
+with or without an aircraft linked.
 
 ## What we measured
 
-Full detail, with the capture behind every number, in
-[docs/PROTOCOL.md](docs/PROTOCOL.md). The short version:
+Every number here comes from a capture committed in
+[`captures/`](captures/), not from a datasheet. Full detail in
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 | | |
 | --- | --- |
 | USB identity | DJI `0x2CA3:0x1020`, product name `C5` |
-| Ports | two CDC ACM nodes, **only the lower numbered one answers** |
-| Line | 115200 8N1 |
-| Rate | **230 Hz** with simulator mode enabled |
-| Axis range | 364 min, 1024 centre, 1684 max, all five channels |
-| Noise at rest | at most 6 units out of 1320, that is 0.45% |
-| Dead zone needed | **none** |
+| Interfaces | 2 DJI vendor specific, plus **2 standard CDC ACM** |
+| Serial nodes | two appear, **only the lower numbered one answers** |
+| Line settings | 115200 8N1 |
+| Update rate | **230 Hz** once simulator mode is enabled |
+| Axis range | 364 min, 1024 centre, 1684 max, on all five channels |
+| Noise at rest | at most 6 units out of 1320, that is **0.45%** |
+| Dead zone required | **none** |
 
-Axis offsets in the 38 byte reply, little endian 16 bit:
+That last row matters more than it looks. Two of the four axes sat at exactly
+1024 for twelve thousand consecutive samples, dead still. Most drivers of this
+kind add a dead zone out of habit and throw away precisely the fine control
+around centre that these gimbals are good at. This one does not.
+
+### Axis map
+
+Little endian 16 bit values in the 38 byte reply:
 
 | Offset | Axis |
 | --- | --- |
-| 13 | right stick horizontal |
-| 16 | right stick vertical |
-| 19 | left stick vertical |
-| 22 | left stick horizontal |
+| 13 | right stick, horizontal |
+| 16 | right stick, vertical |
+| 19 | left stick, vertical |
+| 22 | left stick, horizontal |
 | 25 | camera wheel |
 
-This mapping was **not inherited from the RC-N1 work, it was verified**: one
-axis moved at a time to both limits, bursts separated automatically by idle
-gaps, each of the five bursts 100% dominated by exactly one channel.
+This map was **verified, not inherited**. One axis was moved at a time to both
+mechanical limits, the recorder split the session into bursts by looking at the
+idle gaps rather than by any assumed schedule, and each of the five bursts came
+out **100% dominated by exactly one channel**. No cross-talk, no ambiguity.
 
-The prior art covered the RC-N1 on Windows and Linux. The **RC-N3 turns out to
-speak the identical dialect**, same offsets, same 364/1024/1684 scale, which as
-far as we can tell had never been published.
+### On the RC-N3
 
-## Where this stands
+Every published teardown so far targeted the RC-N1. The RC-N3 turns out to
+speak the **identical dialect**: same command set, same offsets, same
+364/1024/1684 scale. As far as we can find, that had never been written down,
+and neither had the fact that these controllers enumerate natively on macOS
+with no driver at all.
 
-Reading the controller was the easy half. Presenting it to macOS as a joystick
-that games and simulators can see is the hard half, and it is **not done**.
+## The hard half
 
-The options, honestly stated:
+Reading the controller was the easy part. Presenting it to macOS as a joystick
+that any game can see is the hard part, and it is the open problem.
 
-1. **DriverKit system extension** with `com.apple.developer.hid.virtual.device`.
-   The proper answer, and the one Karabiner uses. The catch: that entitlement is
-   restricted and has to be granted by Apple per developer account, so anyone
-   cloning this repo cannot sign their own build. Users would run a signed
-   release.
-2. **A hardware bridge** (RP2040, ESP32-S3, Raspberry Pi in gadget mode) that
-   reads the controller and presents itself as a plain USB HID gamepad. No
-   entitlement, no permission, works on every OS. Costs about 20 euro of parts.
-3. **CoreHID `HIDVirtualDevice`** (macOS 15+). Same restricted entitlement as
-   option 1, in a nicer API.
+macOS has no vJoy. Creating a system wide virtual HID device requires
+`com.apple.developer.hid.virtual.device`, a restricted entitlement that Apple
+grants per developer account. The honest options:
 
-There is no fourth option where a plain unsigned app creates a system wide
-virtual joystick on current macOS. If you know otherwise, please open an issue,
-that would be the most useful contribution this project could receive.
+| Approach | Works | Catch |
+| --- | --- | --- |
+| **DriverKit system extension** | Yes, system wide | Restricted entitlement. Contributors cannot sign their own build, they run a signed release. This is what Karabiner does. |
+| **CoreHID `HIDVirtualDevice`** (macOS 15+) | Yes | Same entitlement, nicer API |
+| **Hardware bridge** (RP2040, ESP32-S3, Pi gadget mode) | Yes, on every OS | About 20 euro of parts, and a cable in the middle |
+| Plain unsigned app | **No** | There is no such path on current macOS |
 
-## Buttons
+If you know a fourth option, open an issue. That would be the single most
+useful contribution this project could receive.
 
-Not decoded yet on the RC-N3. The 58 byte reply to `cmd_id 0x27` carries them,
-and the RC-N1 offsets are documented in the protocol notes, but they have not
-been verified on this hardware so the reader does not expose them. Measured
-beats inherited.
+## Roadmap
+
+- [x] DUML framing, CRC, simulator mode
+- [x] Stick axes, verified by isolation
+- [x] Port auto detection
+- [x] RC-N3 protocol documented
+- [ ] Buttons and switches, decoded the same measured way
+- [ ] RC-N1 and RC-N2 verification on the same bench
+- [ ] Virtual gamepad output, so games see it
+- [ ] A signed release anyone can install
+
+## Contributing
+
+Useful contributions, roughly in order:
+
+1. **A way out of the entitlement wall.** See the table above.
+2. **Captures from other controllers.** `python -m djirc record -s 60` on an
+   RC-N1, RC-N2, RC Pro or DJI RC. Attach the CSV to an issue and say which
+   model it is.
+3. **Verification, not guesses.** The house rule here is that anything in the
+   docs has a capture behind it. If you cannot measure it, mark it unverified
+   rather than inheriting it from another repository.
 
 ## Credits
 
-Framing, CRC tables and the simulator mode command come from earlier work:
+The DUML framing, the CRC tables and the simulator mode command come from
+earlier reverse engineering:
 
 - [Matsemann/mDjiController](https://github.com/Matsemann/mDjiController), Windows and vJoy
 - [usatenko/DjiMini2RCasJoystick](https://github.com/usatenko/DjiMini2RCasJoystick), Linux and uinput
+- [tomasguti/DjiMini2RCasJoystick](https://github.com/tomasguti/DjiMini2RCasJoystick)
+
+Not affiliated with DJI. DJI, RC-N1, RC-N2, RC-N3 and Neo are trademarks of
+their owner.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
