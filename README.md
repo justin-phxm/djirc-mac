@@ -122,7 +122,7 @@ useful contribution this project could receive.
 - [x] Stick axes, verified by isolation
 - [x] Port auto detection
 - [x] RC-N3 protocol documented
-- [ ] Buttons and switches, decoded the same measured way
+- [x] Buttons and the mode slider, decoded the same measured way
 - [ ] RC-N1 and RC-N2 verification on the same bench
 - [ ] Virtual gamepad output, so games see it
 - [ ] A signed release anyone can install

@@ -128,13 +128,66 @@ Two channels are perfectly still. The worst case wander is 6 units out of a
 would throw away the fine control around centre that this controller actually
 delivers. Clamp to the 364..1684 window and scale linearly, nothing else.
 
-## Buttons
+## Buttons and the mode slider
 
-The 58 byte reply to `cmd_id 0x27` carries the buttons. The RC-N1 work reads a
-big endian word at offset 28 and tests `0x1060`, `0x1080`, `0x1004`, `0x1002`,
-plus a wheel detent at offset 27. **This part is not yet verified on the RC-N3**
-and is deliberately left out of the reader until it is measured the same way the
-axes were.
+The 58 byte reply to `cmd_id 0x27` carries them, and unlike the axes they are
+**not packed as a 16 bit word**. Two independent bytes:
+
+### Byte 29, buttons
+
+One code per control, momentary, held for roughly 0.15 s:
+
+| Code | Control |
+| --- | --- |
+| `0x60` | shutter / record, the red button |
+| `0x04` | photo / video toggle |
+| `0x80` | return to home, on press |
+| `0x01` | return to home, while still held |
+| `0x02` | customisable button |
+
+**Return to home emits two codes, not one.** Every press produced `0x80` for
+0.10 to 0.20 s followed by `0x01` for 0.47 to 0.73 s, five times in a row with
+the same structure. Treat `0x01` as the held state of the same physical button,
+not as a separate control.
+
+Verified by pressing one control at a time in a known order, with the groups
+separated automatically by idle gaps. Raw data:
+[`../captures/rc-n3-buttons-labelled.csv`](../captures/rc-n3-buttons-labelled.csv).
+
+Because a press lasts about 0.15 s, poll this frame continuously. Checking it
+a few times a second will miss presses.
+
+### Byte 28, flight mode slider
+
+Three positions: `0x00`, `0x10`, `0x20`. A slow sweep across the slider produced
+them in that order, so **`0x10` is physically the middle position**. Which end
+is Cine and which is Sport is not verified and is deliberately not claimed here.
+
+### A bug in the existing RC-N1 code
+
+Earlier implementations read bytes 28 and 29 as a single big endian word and
+test masks `0x1060`, `0x1080`, `0x1004`, `0x1002`. Every one of those masks
+requires the high byte to be `0x10`, which is **the middle slider position**.
+
+Our captures show `0x60` and `0x80` firing with byte 28 at `0x00`. So with that
+code, moving the flight mode slider away from centre silently kills every
+button. Keep the two bytes separate.
+
+### Not decoded
+
+- **Byte 12, bit `0x80`.** Latched once during a four minute session and never
+  cleared, through several minutes of further input. It is a state, not a
+  button. Purpose unknown.
+- **Bytes 14 to 25.** Five 16 bit values sitting around 1900 to 2100 that
+  jitter continuously even with the sticks untouched. Most likely raw
+  uncalibrated gimbal readings, since the calibrated values in the 38 byte frame
+  are rock steady at the same moment. Not needed for anything so far.
+- Bytes 6 and 7 are the sequence number, 56 and 57 are the CRC16.
+
+### RC-N3 hardware note
+
+**The camera wheel does not click.** It is an axis only, with no button under
+it, so there is no code to look for.
 
 ## Credits
 

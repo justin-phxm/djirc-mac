@@ -63,12 +63,28 @@ def cmd_record(rc, args):
     return 0
 
 
+def cmd_buttons(rc, args):
+    print("premi i comandi, Ctrl+C per uscire\n")
+    last = None
+    while True:
+        b = rc.read_buttons()
+        if b is None:
+            continue
+        state = (tuple(b["buttons"]), b["mode_raw"])
+        if state != last:
+            names = ", ".join(b["buttons"]) or "-"
+            print(f"  pulsanti: {names:22} (raw {b['raw']:#04x})   "
+                  f"selettore: {b['mode']} ({b['mode_raw']:#04x})")
+            last = state
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="djirc")
     ap.add_argument("-p", "--port", help="porta seriale (default: cercala)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("monitor", help="assi in tempo reale")
     sub.add_parser("probe", help="una lettura e la frequenza")
+    sub.add_parser("buttons", help="pulsanti e selettore in tempo reale")
     r = sub.add_parser("record", help="registra su CSV")
     r.add_argument("-s", "--seconds", type=float, default=30.0)
     r.add_argument("-o", "--out", default="capture.csv")
@@ -80,7 +96,7 @@ def main(argv=None):
         print(e); return 1
     try:
         return {"monitor": cmd_monitor, "probe": cmd_probe,
-                "record": cmd_record}[args.cmd](rc, args) or 0
+                "buttons": cmd_buttons, "record": cmd_record}[args.cmd](rc, args) or 0
     except KeyboardInterrupt:
         print()
         return 0
