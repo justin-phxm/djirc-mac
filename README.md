@@ -39,6 +39,37 @@ is 300 lines of Python.
 Other commands: `probe` prints one reading plus the measured rate, and
 `record -s 30 -o run.csv` dumps a session to CSV.
 
+## Liftoff on macOS
+
+The Python monitor reads the DJI controller, but macOS does not expose that
+serial device as a gamepad. The optional `liftoff` command sends the four stick
+axes over loopback UDP to [OpenJoystickDriver](https://gitlab.com/xte/openjoystickdriver/OpenJoystickDriver),
+which publishes a virtual gamepad that games can read. This path does not need
+a separate hardware bridge.
+
+1. Install and open OpenJoystickDriver from its official releases. Complete
+   its macOS setup and permissions.
+2. In OpenJoystickDriver, switch to **View → All Controls**, then enable
+   **Settings → General → Network Controller**. Use `ojd network-controller
+   pair` to show the local pairing details. Keep the four-digit code and UDP
+   port handy.
+3. With the DJI controller powered on and connected, run this from `python/`:
+
+   ```sh
+   venv/bin/python -m djirc liftoff --pairing-code 1234 --udp-port PORT
+   ```
+
+   Replace `1234` and `PORT` with the current values from OpenJoystickDriver.
+   The host defaults to `127.0.0.1`.
+4. In Liftoff, open **Settings → Controls** and calibrate the four axes. Map
+   right stick horizontal to Roll, right stick vertical to Pitch, left stick
+   horizontal to Yaw, and left stick vertical to Throttle. Axis direction can
+   be inverted in the game's calibration.
+
+The sender currently forwards the four sticks; it does not map the camera
+wheel, DJI buttons, or mode switch. OpenJoystickDriver must be running with
+Network Controller enabled while the command runs.
+
 ## Hardware
 
 | | |

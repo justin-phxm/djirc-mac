@@ -6,6 +6,7 @@ import time
 
 from .controller import AXES, Controller, ControllerNotFound, normalise
 from .duml import read_frame
+from .ojd import OpenJoystickDriverSender
 
 LABELS = [("left_x", "SX  H"), ("left_y", "SX  V"),
           ("right_x", "DX  H"), ("right_y", "DX  V"), ("wheel", "ROT")]
@@ -78,6 +79,19 @@ def cmd_buttons(rc, args):
             last = state
 
 
+def cmd_liftoff(rc, args):
+    """Feed stick state to OpenJoystickDriver for games such as Liftoff."""
+    sender = OpenJoystickDriverSender(args.host, args.udp_port, args.pairing_code)
+    try:
+        sender.pair()
+        print("Paired request sent to OpenJoystickDriver; feeding DJI sticks. Ctrl+C to stop.")
+        for raw_axes in rc.stream():
+            axes = {name: normalise(value) for name, value in raw_axes.items()}
+            sender.send(axes)
+    finally:
+        sender.close()
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="djirc")
     ap.add_argument("-p", "--port", help="porta seriale (default: cercala)")
@@ -85,6 +99,13 @@ def main(argv=None):
     sub.add_parser("monitor", help="assi in tempo reale")
     sub.add_parser("probe", help="una lettura e la frequenza")
     sub.add_parser("buttons", help="pulsanti e selettore in tempo reale")
+    lf = sub.add_parser("liftoff", help="feed sticks into an OpenJoystickDriver gamepad")
+    lf.add_argument("--pairing-code", required=True,
+                    help="four-digit code shown by OpenJoystickDriver")
+    lf.add_argument("--host", default="127.0.0.1",
+                    help="OpenJoystickDriver host (default: this Mac)")
+    lf.add_argument("--udp-port", required=True, type=int,
+                    help="UDP port shown by OpenJoystickDriver")
     r = sub.add_parser("record", help="registra su CSV")
     r.add_argument("-s", "--seconds", type=float, default=30.0)
     r.add_argument("-o", "--out", default="capture.csv")
@@ -96,7 +117,8 @@ def main(argv=None):
         print(e); return 1
     try:
         return {"monitor": cmd_monitor, "probe": cmd_probe,
-                "buttons": cmd_buttons, "record": cmd_record}[args.cmd](rc, args) or 0
+                "buttons": cmd_buttons, "liftoff": cmd_liftoff,
+                "record": cmd_record}[args.cmd](rc, args) or 0
     except KeyboardInterrupt:
         print()
         return 0
