@@ -51,16 +51,15 @@ a separate hardware bridge.
    its macOS setup and permissions.
 2. In OpenJoystickDriver, switch to **View → All Controls**, then enable
    **Settings → General → Network Controller**. Use `ojd network-controller
-   pair` to show the local pairing details. Keep the four-digit code and UDP
-   port handy.
+   pair` to show the current pairing link.
 3. With the DJI controller powered on and connected, run this from `python/`:
 
    ```sh
-   venv/bin/python -m djirc liftoff --pairing-code 1234 --udp-port PORT
+   venv/bin/python -m djirc liftoff --pairing-link-prompt
    ```
 
-   Replace `1234` and `PORT` with the current values from OpenJoystickDriver.
-   The host defaults to `127.0.0.1`.
+   Paste the pairing link when prompted; it is hidden as you type. The link
+   carries the host, UDP port and pairing token.
 4. In Liftoff, open **Settings → Controls** and calibrate the four axes. Map
    right stick horizontal to Roll, right stick vertical to Pitch, left stick
    horizontal to Yaw, and left stick vertical to Throttle. Axis direction can

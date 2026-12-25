@@ -1,6 +1,7 @@
-"""Command line tools: python -m djirc {monitor,probe,record}"""
+"""Command line tools: python -m djirc {monitor,probe,buttons,liftoff,record}"""
 import argparse
 import csv
+import getpass
 import sys
 import time
 
@@ -81,7 +82,13 @@ def cmd_buttons(rc, args):
 
 def cmd_liftoff(rc, args):
     """Feed stick state to OpenJoystickDriver for games such as Liftoff."""
-    sender = OpenJoystickDriverSender(args.host, args.udp_port, args.pairing_code)
+    if args.pairing_link_prompt:
+        link = getpass.getpass("Paste OpenJoystickDriver pairing link (hidden): ")
+        sender = OpenJoystickDriverSender.from_pairing_link(link)
+    elif args.pairing_link:
+        sender = OpenJoystickDriverSender.from_pairing_link(args.pairing_link)
+    else:
+        sender = OpenJoystickDriverSender(args.host, args.udp_port, args.pairing_code)
     try:
         sender.pair()
         print("Paired request sent to OpenJoystickDriver; feeding DJI sticks. Ctrl+C to stop.")
@@ -100,16 +107,25 @@ def main(argv=None):
     sub.add_parser("probe", help="una lettura e la frequenza")
     sub.add_parser("buttons", help="pulsanti e selettore in tempo reale")
     lf = sub.add_parser("liftoff", help="feed sticks into an OpenJoystickDriver gamepad")
-    lf.add_argument("--pairing-code", required=True,
-                    help="four-digit code shown by OpenJoystickDriver")
+    pairing = lf.add_mutually_exclusive_group(required=True)
+    pairing.add_argument("--pairing-code",
+                         help="four-digit code for OpenJoystickDriver protocol v1")
+    pairing.add_argument("--pairing-link",
+                         help="OpenJoystickDriver protocol v2 pairing URI")
+    pairing.add_argument("--pairing-link-prompt", action="store_true",
+                         help="prompt for the v2 pairing URI without echoing it")
     lf.add_argument("--host", default="127.0.0.1",
-                    help="OpenJoystickDriver host (default: this Mac)")
-    lf.add_argument("--udp-port", required=True, type=int,
-                    help="UDP port shown by OpenJoystickDriver")
+                    help="OpenJoystickDriver host for protocol v1 (default: this Mac)")
+    lf.add_argument("--udp-port", type=int,
+                    help="OpenJoystickDriver UDP port for protocol v1")
     r = sub.add_parser("record", help="registra su CSV")
     r.add_argument("-s", "--seconds", type=float, default=30.0)
     r.add_argument("-o", "--out", default="capture.csv")
     args = ap.parse_args(argv)
+    if args.cmd == "liftoff" and args.pairing_code and args.udp_port is None:
+        ap.error("--udp-port is required with --pairing-code")
+    if args.cmd == "liftoff" and not args.pairing_code and args.udp_port is not None:
+        ap.error("--udp-port is included in the pairing link; omit it with --pairing-link")
 
     try:
         rc = Controller(args.port).open() if args.port else Controller.find()
